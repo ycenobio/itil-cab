@@ -1,0 +1,42 @@
+name: ITIL CAB CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-security-smoke:
+    name: Python Lint, Bandit Security & CMDB/RFC Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install linters
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8 bandit
+
+      - name: Run Flake8 syntax & style check
+        run: |
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 . --count --exit-zero --max-complexity=15 --max-line-length=120 --statistics
+
+      - name: Run Bandit static security scan
+        run: bandit -r . -ll
+
+      - name: Run CMDB & RFC lifecycle smoke test
+        run: |
+          python3 -m py_compile *.py
+          rm -f itsm_cab.db
+          python3 init_itsm.py
+          python3 rfc_manager.py seed
+          python3 rfc_manager.py view RFC-20261219-001
