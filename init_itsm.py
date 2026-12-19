@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path.home() / "projects" / "itil-cab" / "itsm_cab.db"
+DB_PATH = Path(__file__).resolve().parent / "itsm_cab.db"
 
 conn = sqlite3.connect(DB_PATH)
 cur = conn.cursor()
