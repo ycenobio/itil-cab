@@ -8,7 +8,7 @@ on:
 
 jobs:
   lint-security-smoke:
-    name: Python Lint, Bandit Security & CMDB/RFC Smoke Test
+    name: Python Lint, Bandit Security & CMDB/SOAR Smoke Test
     runs-on: ubuntu-latest
 
     steps:
@@ -33,10 +33,58 @@ jobs:
       - name: Run Bandit static security scan
         run: bandit -r . -ll
 
-      - name: Run CMDB & RFC lifecycle smoke test
+      - name: Run CMDB, RFC, SOAR Reconciler & Drift Auditor smoke tests
         run: |
           python3 -m py_compile *.py
           rm -f itsm_cab.db
           python3 init_itsm.py
+          python3 init_cmdb_baselines.py
           python3 rfc_manager.py seed
           python3 rfc_manager.py view RFC-20261219-001
+
+          python3 - << 'PYEOF'
+          import sqlite3
+          from pathlib import Path
+          import soar_state_reconciler as reconciler
+          import cmdb_drift_auditor as auditor
+
+          # Ensure soar_exceptions table exists for reconciler smoke test
+          conn = sqlite3.connect("itsm_cab.db")
+          conn.execute("""
+              CREATE TABLE IF NOT EXISTS soar_exceptions (
+                  ip_address TEXT PRIMARY KEY,
+                  ci_name TEXT NOT NULL,
+                  reason TEXT NOT NULL,
+                  approved_by TEXT NOT NULL,
+                  expires_at TEXT DEFAULT 'PERMANENT',
+                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+              )
+          """)
+          conn.commit()
+          conn.close()
+
+          # 1. Smoke-test SOAR partial-apply reconciliation (mocked nftables set)
+          reconciler.LOG_FILE = Path("/tmp/ci_soar_actions.log")
+          reconciler.get_live_blocklist = lambda: {"10.10.10.251"}
+          assert reconciler.reconcile() == 0
+
+          # 2. Smoke-test CMDB drift detection & auto-resolution (mocked local audit)
+          auditor.LOG_FILE = Path("/tmp/ci_cmdb_drift.log")
+          auditor.audit_remote_raspi = lambda ip, b: (False, [])
+          auditor.audit_windows_vm = lambda ip, b: (False, [])
+
+          auditor.audit_local_debian = lambda b: [("UNAUTHORIZED_PORT", "Unexpected listening TCP/9999 on debian-kvm-host")]
+          assert auditor.main() == 0
+
+          auditor.audit_local_debian = lambda b: []
+          assert auditor.main() == 0
+
+          conn = sqlite3.connect("itsm_cab.db")
+          cur = conn.cursor()
+          cur.execute("SELECT COUNT(*) FROM change_requests WHERE title LIKE '%10.10.10.251%'")
+          assert cur.fetchone()[0] == 1, "SOAR reconciler failed to create Emergency RFC"
+          cur.execute("SELECT status FROM cmdb_drift_events WHERE detail LIKE '%TCP/9999%'")
+          assert cur.fetchone()[0] == "RESOLVED", "CMDB drift failed to auto-resolve"
+          conn.close()
+          print("[+] CI Smoke Tests Passed: CMDB, RFC, SOAR Reconciler & Drift Auditor verified.")
+          PYEOF
