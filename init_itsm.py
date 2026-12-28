@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS change_requests (
     status TEXT NOT NULL DEFAULT 'DRAFT',
     cab_notes TEXT,
     pir_summary TEXT,
+    idempotency_key TEXT UNIQUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
