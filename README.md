@@ -17,3 +17,8 @@ python3 init_itsm.py
 python3 rfc_manager.py seed
 python3 rfc_manager.py view RFC-20261219-001
 ```
+
+## Sprint 15: Automated Batch & NAS Incident Ingestion (`incidents` Table)
+- **Cross-Node Telemetry Integration:** Wired `preprod-batch-ops` (`batchctl.py`) NAS I/O errors over `UDP/5514` to `dc1` (`siem_detector.py` rule `BATCH_NAS_FAILURE`).
+- **Least-Privilege SOAR Bridge:** Extended `/usr/local/bin/soar-block-ip` with a parameterized `LOG_INCIDENT` subcommand invoked over `dc1-siem-soar` SSH forced-command restrictions.
+- **ITIL Incident Lifecycle:** Automatically creates `INC-YYYYMMDD-HHMMSS` rows in `itsm_cab.db` (`incidents` table) assigned to `L2-Storage-and-Batch-Ops` and linked to generated L2 escalation reports (`/opt/crime-lake-siem/incidents/L2_ESC_*.md`).
